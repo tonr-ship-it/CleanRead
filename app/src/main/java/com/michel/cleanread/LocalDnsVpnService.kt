@@ -1,4 +1,4 @@
-﻿package com.michel.cleanread
+package com.michel.cleanread
 
 import android.content.Intent
 import android.net.VpnService
@@ -12,8 +12,13 @@ import java.nio.ByteBuffer
 
 class LocalDnsVpnService : VpnService() {
 
+    companion object {
+        @Volatile var isVpnRunning = false
+        @Volatile var blockedCount = 0
+        var onStatusChanged: ((Boolean, Int) -> Unit)? = null
+    }
+
     private var vpnInterface: ParcelFileDescriptor? = null
-    @Volatile private var isRunning = false
 
     private val blockedKeywords = listOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
@@ -27,8 +32,9 @@ class LocalDnsVpnService : VpnService() {
             stopVpn()
             return START_NOT_STICKY
         }
-        if (!isRunning) {
-            isRunning = true
+        if (!isVpnRunning) {
+            isVpnRunning = true
+            notifyStatus()
             startVpn()
         }
         return START_STICKY
@@ -41,21 +47,25 @@ class LocalDnsVpnService : VpnService() {
             .addDnsServer("10.0.0.1")
             .addRoute("10.0.0.1", 32)
 
-        vpnInterface = builder.establish() ?: return
+        vpnInterface = builder.establish() ?: run {
+            isVpnRunning = false
+            notifyStatus()
+            return
+        }
 
         Thread {
             val input = FileInputStream(vpnInterface!!.fileDescriptor)
             val output = FileOutputStream(vpnInterface!!.fileDescriptor)
             val buffer = ByteArray(32767)
 
-            while (isRunning) {
+            while (isVpnRunning) {
                 try {
                     val length = input.read(buffer)
                     if (length > 28) {
                         processPacket(buffer, length, output)
                     }
                 } catch (e: Exception) {
-                    if (isRunning) e.printStackTrace()
+                    if (isVpnRunning) e.printStackTrace()
                 }
             }
         }.start()
@@ -76,6 +86,8 @@ class LocalDnsVpnService : VpnService() {
         val dnsQuery = packet.copyOfRange(dnsOffset, length)
 
         val dnsResponse: ByteArray? = if (isBlocked) {
+            blockedCount++
+            notifyStatus()
             buildBlockedDnsResponse(dnsQuery)
         } else {
             forwardDnsQuery(dnsQuery)
@@ -168,10 +180,15 @@ class LocalDnsVpnService : VpnService() {
         return sum.inv() and 0xFFFF
     }
 
+    private fun notifyStatus() {
+        onStatusChanged?.invoke(isVpnRunning, blockedCount)
+    }
+
     private fun stopVpn() {
-        isRunning = false
+        isVpnRunning = false
         vpnInterface?.close()
         vpnInterface = null
+        notifyStatus()
         stopSelf()
     }
 
