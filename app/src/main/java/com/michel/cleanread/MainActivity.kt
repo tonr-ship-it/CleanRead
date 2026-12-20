@@ -1,9 +1,11 @@
-﻿package com.michel.cleanread
+package com.michel.cleanread
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.net.VpnService
 import android.os.Bundle
+import android.view.Gravity
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.LinearLayout
@@ -15,16 +17,15 @@ import org.jsoup.Jsoup
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
+    private lateinit var counterText: TextView
+    private lateinit var toggleBtn: Button
     private lateinit var webView: WebView
-    private var vpnActive = false
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             startService(Intent(this, LocalDnsVpnService::class.java))
-            vpnActive = true
-            statusText.text = "Bouclier Anti-Pub : ACTIF"
         }
     }
 
@@ -37,12 +38,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         statusText = TextView(this).apply {
-            text = "Bouclier Anti-Pub : INACTIF"
-            textSize = 18f
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(16, 24, 16, 8)
         }
 
-        val toggleBtn = Button(this).apply {
-            text = "Activer / Désactiver le bloqueur VPN"
+        counterText = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(16, 0, 16, 24)
+        }
+
+        toggleBtn = Button(this).apply {
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(24, 24, 24, 24)
             setOnClickListener { toggleVpn() }
         }
 
@@ -51,14 +61,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         layout.addView(statusText)
+        layout.addView(counterText)
         layout.addView(toggleBtn)
         layout.addView(webView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.MATCH_PARENT
-        ))
+        ).apply { topMargin = 24 })
 
         setContentView(layout)
+
+        LocalDnsVpnService.onStatusChanged = { active, count ->
+            runOnUiThread { updateUi(active, count) }
+        }
+
+        updateUi(LocalDnsVpnService.isVpnRunning, LocalDnsVpnService.blockedCount)
         handleIncomingIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateUi(LocalDnsVpnService.isVpnRunning, LocalDnsVpnService.blockedCount)
+    }
+
+    override fun onDestroy() {
+        LocalDnsVpnService.onStatusChanged = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -66,21 +93,32 @@ class MainActivity : AppCompatActivity() {
         handleIncomingIntent(intent)
     }
 
+    private fun updateUi(isActive: Boolean, blockedCount: Int) {
+        if (isActive) {
+            statusText.text = "● BOUCLIER OUVERT (ACTIF)"
+            statusText.setTextColor(Color.parseColor("#2E7D32"))
+            toggleBtn.text = "ARRÊTER LA PROTECTION"
+            toggleBtn.setBackgroundColor(Color.parseColor("#960018"))
+        } else {
+            statusText.text = "● BOUCLIER FERMÉ (INACTIF)"
+            statusText.setTextColor(Color.parseColor("#960018"))
+            toggleBtn.text = "ACTIVER LA PROTECTION"
+            toggleBtn.setBackgroundColor(Color.parseColor("#2E7D32"))
+        }
+        counterText.text = "Publicités bloquées cette session : $blockedCount"
+    }
+
     private fun toggleVpn() {
-        if (!vpnActive) {
+        if (!LocalDnsVpnService.isVpnRunning) {
             val vpnIntent = VpnService.prepare(this)
             if (vpnIntent != null) {
                 vpnPermissionLauncher.launch(vpnIntent)
             } else {
                 startService(Intent(this, LocalDnsVpnService::class.java))
-                vpnActive = true
-                statusText.text = "Bouclier Anti-Pub : ACTIF"
             }
         } else {
             val stopIntent = Intent(this, LocalDnsVpnService::class.java).apply { action = "STOP" }
             startService(stopIntent)
-            vpnActive = false
-            statusText.text = "Bouclier Anti-Pub : INACTIF"
         }
     }
 
@@ -111,12 +149,12 @@ class MainActivity : AppCompatActivity() {
                 """.trimIndent()
 
                 runOnUiThread {
-                    statusText.text = "Article nettoyé (0 pub)"
+                    updateUi(LocalDnsVpnService.isVpnRunning, LocalDnsVpnService.blockedCount)
                     webView.loadDataWithBaseURL(url, cleanHtml, "text/html", "UTF-8", null)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    statusText.text = "Erreur de chargement : ${e.message}"
+                    updateUi(LocalDnsVpnService.isVpnRunning, LocalDnsVpnService.blockedCount)
                 }
             }
         }.start()
