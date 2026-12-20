@@ -50,9 +50,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         toggleBtn = Button(this).apply {
-            textSize = 16f
+            textSize = 22f
             setTextColor(Color.WHITE)
-            setPadding(24, 24, 24, 24)
+            setPadding(24, 28, 24, 28)
             setOnClickListener { toggleVpn() }
         }
 
@@ -95,14 +95,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUi(isActive: Boolean, blockedCount: Int) {
         if (isActive) {
-            statusText.text = "● BOUCLIER OUVERT (ACTIF)"
+            statusText.text = "● ACTIF"
             statusText.setTextColor(Color.parseColor("#2E7D32"))
-            toggleBtn.text = "ARRÊTER LA PROTECTION"
+            toggleBtn.text = "OFF"
             toggleBtn.setBackgroundColor(Color.parseColor("#960018"))
         } else {
-            statusText.text = "● BOUCLIER FERMÉ (INACTIF)"
+            statusText.text = "● INACTIF"
             statusText.setTextColor(Color.parseColor("#960018"))
-            toggleBtn.text = "ACTIVER LA PROTECTION"
+            toggleBtn.text = "ON"
             toggleBtn.setBackgroundColor(Color.parseColor("#2E7D32"))
         }
         counterText.text = "Publicités bloquées cette session : $blockedCount"
